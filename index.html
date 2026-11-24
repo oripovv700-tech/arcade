@@ -75,6 +75,8 @@
     transition: transform 0.14s ease, background 0.14s ease, border-color 0.14s ease;
   }
 
+  .card:last-child:nth-child(odd) { grid-column: 1 / -1; min-height: 120px; }
+
   .card:active {
     transform: scale(0.97);
     background: rgba(255, 255, 255, 0.1);
@@ -419,19 +421,21 @@ addEventListener('pointerdown', AX, { once: true });
 
 /* Boshqaruv holatlari */
 let Lh = 0, Rh = 0, Ll = 0, Rl = 0, Dh = 0, L = 0, R_ = 0, pL = 0, pR = 0;
-const I = { tap: 0, dn: 0 };
+const I = { tap: 0, dn: 0, up: 0, sd: 0, ok: 0 };
 
 const press = (k, v) => {
   if (k === 'L') { Lh = v; if (v) Ll = 1; }
   else if (k === 'R') { Rh = v; if (v) Rl = 1; }
-  else if (k === 'D') { Dh = v; }
+  else if (k === 'D') { Dh = v; if (v) I.sd = 1; }
   else if (v) {
     if (k === 'T') I.tap = 1;
+    else if (k === 'U') I.up = 1;
+    else if (k === 'K') I.ok = 1;
     else I.dn = 1;
   }
 };
 
-const KC = { L: '◀', R: '▶', T: '⟳', D: '▼', J: '▲' };
+const KC = { L: '◀', R: '▶', T: '⟳', D: '▼', J: '▲', U: '▲', K: '✓' };
 
 function mkPad(gr, cls, hintTxt) {
   const p = $('pad');
@@ -439,7 +443,7 @@ function mkPad(gr, cls, hintTxt) {
   $('hint').textContent = hintTxt;
   p.innerHTML = gr.map(g =>
     '<div class="g">' +
-    g.map(k => `<button class="pb${k === 'J' ? ' big' : ''}" data-k="${k}">${KC[k]}</button>`).join('') +
+    g.map(k => `<button class="pb${k === 'J' || k === 'K' ? ' big' : ''}" data-k="${k}">${KC[k]}</button>`).join('') +
     '</div>'
   ).join('');
 
@@ -460,14 +464,22 @@ function mkPad(gr, cls, hintTxt) {
   });
 }
 
-cv.addEventListener('pointerdown', e => { e.preventDefault(); I.dn = 1; });
+cv.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  I.dn = 1;
+  if (st === 'play' && G && G.tap) {
+    const b = cv.getBoundingClientRect();
+    G.tap((e.clientX - b.left) / b.width * W, (e.clientY - b.top) / b.height * H);
+  }
+});
 
 addEventListener('keydown', e => {
   const k = e.key;
   if (k === 'ArrowLeft' || k === 'a' || k === 'A') { Lh = 1; Ll = 1; }
   else if (k === 'ArrowRight' || k === 'd' || k === 'D') { Rh = 1; Rl = 1; }
-  else if (k === 'ArrowUp' || k === 'w' || k === 'W' || k === ' ') { I.tap = 1; I.dn = 1; }
-  else if (k === 'ArrowDown' || k === 's' || k === 'S') { Dh = 1; }
+  else if (k === 'ArrowUp' || k === 'w' || k === 'W' || k === ' ') { I.tap = 1; I.dn = 1; if (k === ' ') I.ok = 1; else I.up = 1; }
+  else if (k === 'Enter') { I.ok = 1; }
+  else if (k === 'ArrowDown' || k === 's' || k === 'S') { Dh = 1; I.sd = 1; }
   else if (k === 'Escape' || k === 'p' || k === 'P') pause();
 });
 
@@ -1171,20 +1183,177 @@ function race() {
   };
 }
 
-/* 6 ta o'yin ro'yxati */
+/* 7. FIZIKA TEST — 4 variantli, qo'lda belgilanadi, oxirida javoblar ko'rsatiladi */
+const QZ = [
+  { q: "Jism 20 m/s tezlik bilan vertikal yuqoriga otildi. Maksimal balandlik qancha? (g = 10 m/s²)", o: ["10 m", "20 m", "40 m", "2 m"], ok: 1, e: "h = v²/2g = 400/20 = 20 m" },
+  { q: "Massasi 2 kg jism 6 m/s tezlik bilan harakatlanmoqda. Kinetik energiyasi qancha?", o: ["12 J", "18 J", "36 J", "72 J"], ok: 2, e: "E = mv²/2 = 2·36/2 = 36 J" },
+  { q: "Qarshiligi 4 Ω va 12 Ω bo'lgan ikki rezistor parallel ulangan. Umumiy qarshilik qancha?", o: ["8 Ω", "3 Ω", "16 Ω", "6 Ω"], ok: 1, e: "R = R1·R2/(R1+R2) = 48/16 = 3 Ω" },
+  { q: "12 V manbaga 6 Ω li rezistor ulangan. Uning quvvati qancha?", o: ["2 W", "12 W", "24 W", "72 W"], ok: 2, e: "P = U²/R = 144/6 = 24 W" },
+  { q: "Chastotasi 50 Hz bo'lgan tovushning havodagi to'lqin uzunligi qancha? (v = 340 m/s)", o: ["0,15 m", "6,8 m", "68 m", "17 000 m"], ok: 1, e: "λ = v/f = 340/50 = 6,8 m" },
+  { q: "Matematik mayatnik ipi 4 marta uzaytirilsa, tebranish davri qanday o'zgaradi?", o: ["4 marta ortadi", "2 marta kamayadi", "2 marta ortadi", "O'zgarmaydi"], ok: 2, e: "T = 2π√(L/g): √4 = 2 marta ortadi" },
+  { q: "Ideal gaz izobarik qizdirilganda absolyut harorat 2 marta oshdi. Gaz hajmi qanday o'zgaradi?", o: ["2 marta kamayadi", "4 marta ortadi", "O'zgarmaydi", "2 marta ortadi"], ok: 3, e: "P = const da V/T = const (Gey-Lyussak)" },
+  { q: "Linzaning optik kuchi 5 dioptriya. Uning fokus masofasi qancha?", o: ["5 cm", "50 cm", "2 m", "20 cm"], ok: 3, e: "F = 1/D = 1/5 = 0,2 m = 20 cm" },
+  { q: "10 m balandlikdan erkin tushgan jism yerga qanday tezlik bilan uriladi? (g = 10 m/s²)", o: ["10 m/s", "≈ 14 m/s", "20 m/s", "100 m/s"], ok: 1, e: "v = √(2gh) = √200 ≈ 14 m/s" },
+  { q: "Sig'imi 2 µF bo'lgan kondensator 10 V ga ulangan. Uning zaryadi qancha?", o: ["0,2 µC", "5 µC", "20 µC", "200 µC"], ok: 2, e: "q = C·U = 2 µF · 10 V = 20 µC" }
+];
+
+const wrapTxt = (s, z, maxW) => {
+  x.font = '700 ' + (z * S) + 'px -apple-system, BlinkMacSystemFont, sans-serif';
+  const words = s.split(' '), lines = [];
+  let cur = '';
+  for (const w of words) {
+    const t = cur ? cur + ' ' + w : w;
+    if (x.measureText(t).width > maxW * S && cur) { lines.push(cur); cur = w; }
+    else cur = t;
+  }
+  if (cur) lines.push(cur);
+  return lines;
+};
+
+function quiz() {
+  const Q = QZ.map(q => {
+    const idx = [0, 1, 2, 3];
+    for (let a = 3; a > 0; a--) {
+      const b = Math.floor(Math.random() * (a + 1));
+      [idx[a], idx[b]] = [idx[b], idx[a]];
+    }
+    return { q: q.q, e: q.e, o: idx.map(k => q.o[k]), ok: idx.indexOf(q.ok) };
+  });
+  for (let a = Q.length - 1; a > 0; a--) {
+    const b = Math.floor(Math.random() * (a + 1));
+    [Q[a], Q[b]] = [Q[b], Q[a]];
+  }
+  const N = Q.length;
+  const ans = Array(N).fill(-1);
+  let ph = 'ask', n = 0, r = 0, sc = 0, fin = 0;
+
+  const finish = () => {
+    sc = ans.reduce((t, v, k) => t + (v === Q[k].ok ? 1 : 0), 0);
+    ph = 'sum';
+    sfx.clear(sc >= N / 2 ? 3 : 1);
+  };
+  const fwd = () => {
+    if (ph === 'ask') {
+      if (ans[n] < 0) return;
+      sfx.click();
+      if (n < N - 1) n++; else finish();
+    } else if (ph === 'sum') { ph = 'rev'; r = 0; sfx.click(); }
+    else if (r < N - 1) { r++; sfx.click(); }
+    else fin = 1;
+  };
+  const mark = k => { ans[n] = k; sfx.move(); };
+
+  return {
+    tap(px, py) {
+      if (ph === 'ask') {
+        for (let k = 0; k < 4; k++) {
+          const by = 55 + k * 14;
+          if (py >= by - 1 && py < by + 13) { mark(k); return; }
+        }
+        if (py >= 112) fwd();
+      } else fwd();
+    },
+    step() {
+      if (I.up || I.sd) {
+        if (ph === 'ask') {
+          if (I.up) mark(ans[n] < 0 ? 3 : Math.max(0, ans[n] - 1));
+          else mark(ans[n] < 0 ? 0 : Math.min(3, ans[n] + 1));
+        } else if (ph === 'rev') {
+          if (I.up) { if (r > 0) r--; } else fwd();
+        } else fwd();
+      }
+      if (I.ok) fwd();
+      if (fin) return sc;
+    },
+    draw() {
+      BGc('#0a0f24', '#1c1442');
+
+      if (ph === 'ask') {
+        const c = Q[n];
+        T((n + 1) + '/' + N, 3, 2, 6, '#94a3b8');
+        const done = ans.filter(v => v >= 0).length;
+        T('Belgilandi: ' + done, 61, 3, 4.4, '#a78bfa', 'right');
+        RR(3, 11, 58, 1.4, 'rgba(255,255,255,0.12)', 0.7);
+        RR(3, 11, Math.max(0.01, 58 * n / N), 1.4, '#a78bfa', 0.7);
+
+        RR(3, 15, 58, 37, 'rgba(255,255,255,0.06)', 3);
+        const ql = wrapTxt(c.q, 4.4, 53);
+        const lh = 5.8;
+        const y0 = 15 + (37 - ql.length * lh) / 2;
+        ql.forEach((ln, k) => T(ln, 32, y0 + k * lh, 4.4, '#ffffff', 'center'));
+
+        for (let k = 0; k < 4; k++) {
+          const by = 55 + k * 14, on = ans[n] === k;
+          if (on) {
+            RR(3, by, 58, 12, '#a78bfa', 3);
+            RR(3.7, by + 0.7, 56.6, 10.6, '#2e1f66', 2.4);
+          } else {
+            RR(3, by, 58, 12, 'rgba(255,255,255,0.08)', 3);
+          }
+          circ(9, by + 6, 3.4, on ? '#a78bfa' : 'rgba(255,255,255,0.14)');
+          T('ABCD'[k], 9, by + 3.8, 4.4, on ? '#0f0a24' : '#ffffff', 'center');
+          const ol = wrapTxt(c.o[k], 4.4, 42);
+          const oy = by + (12 - ol.length * 5) / 2;
+          ol.forEach((ln, m) => T(ln, 15, oy + m * 5, 4.4, '#ffffff'));
+        }
+
+        const can = ans[n] >= 0;
+        RR(3, 113, 58, 12, can ? '#a78bfa' : 'rgba(255,255,255,0.07)', 3);
+        T(n === N - 1 ? 'Tugatish ✓' : 'Keyingi ›', 32, 116.3, 5, can ? '#0f0a24' : '#64748b', 'center');
+
+      } else if (ph === 'sum') {
+        const rt = sc / N;
+        T('NATIJA', 32, 10, 6, '#94a3b8', 'center');
+        T(sc + '/' + N, 32, 22, 20, rt >= 0.8 ? '#4ade80' : rt >= 0.5 ? '#fde047' : '#fb7185', 'center');
+        T(rt >= 0.8 ? 'Ajoyib!' : rt >= 0.5 ? 'Yaxshi' : "Yana urinib ko'ring", 32, 52, 5, '#ffffff', 'center');
+        for (let k = 0; k < N; k++) {
+          const cx = 12 + (k % 5) * 10, cy = 74 + Math.floor(k / 5) * 11;
+          const good = ans[k] === Q[k].ok;
+          circ(cx, cy, 3.6, good ? 'rgba(34,197,94,0.85)' : 'rgba(244,63,94,0.85)');
+          T(String(k + 1), cx, cy - 2.2, 4, '#ffffff', 'center');
+        }
+        T("Javoblarni ko'rish:", 32, 100, 4.6, '#cbd5e1', 'center');
+        T('✓ yoki ekranga teging', 32, 108, 4.6, '#a78bfa', 'center');
+
+      } else {
+        const c = Q[r], u = ans[r], good = u === c.ok;
+        T('Tahlil ' + (r + 1) + '/' + N, 3, 2, 5.4, '#94a3b8');
+        T(good ? '✓' : '✗', 61, 1.5, 7, good ? '#4ade80' : '#fb7185', 'right');
+        RR(3, 10, 58, 0.8, 'rgba(255,255,255,0.12)', 0.4);
+        let y = 13;
+        wrapTxt(c.q, 4.2, 57).forEach(ln => { T(ln, 3, y, 4.2, '#ffffff'); y += 5.2; });
+        y += 3;
+        T('Sizning javobingiz:', 3, y, 3.8, '#94a3b8'); y += 5;
+        const ua = u < 0 ? 'Belgilanmagan' : c.o[u];
+        wrapTxt(ua, 4.6, 57).forEach(ln => { T(ln, 3, y, 4.6, u < 0 ? '#94a3b8' : good ? '#4ade80' : '#fb7185'); y += 5.4; });
+        y += 3;
+        T("To'g'ri javob:", 3, y, 3.8, '#94a3b8'); y += 5;
+        wrapTxt(c.o[c.ok], 4.6, 57).forEach(ln => { T(ln, 3, y, 4.6, '#4ade80'); y += 5.4; });
+        y += 3;
+        const el = wrapTxt('Izoh: ' + c.e, 3.9, 52);
+        RR(3, y, 58, el.length * 4.8 + 4, 'rgba(255,255,255,0.06)', 2);
+        el.forEach((ln, k) => T(ln, 6, y + 2 + k * 4.8, 3.9, '#cbd5e1'));
+        T(r === N - 1 ? '▲ oldingi • ✓ tugatish' : '▲ oldingi • ▼ keyingi', 32, 120, 3.8, '#64748b', 'center');
+      }
+    }
+  };
+}
+
+/* 7 ta o'yin ro'yxati */
 const defs = [
   ['Kosmos', '🚀', '#38bdf8', 'Dushman kemalarini uring', shooter, "Chap va o'ng bosh barmoqlar bilan boshqaring", ['L', 'R'], 't2', 'Chap ◀ • O\'ng ▶'],
   ['Tetris', '🧱', '#c084fc', "Qatorlarni to'ldiring", tetris, 'Chap qo\'l: ◀ ▶   •   O\'ng qo\'l: ▼ ⟳', ['L', 'R', 'D', 'T'], 't4', '◀ ▶ • ▼ ⟳'],
   ['Pong', '🏓', '#60a5fa', "To'pni tushirmang", pong, "Chap va o'ng bosh barmoqlar bilan boshqaring", ['L', 'R'], 't2', 'Chap ◀ • O\'ng ▶'],
   ["G'isht", '💥', '#fb7185', "G'ishtlarni sindiring", brk, "Chap va o'ng bosh barmoqlar bilan boshqaring", ['L', 'R'], 't2', 'Chap ◀ • O\'ng ▶'],
   ['Uchar ketmon', '👳‍♂️', '#facc15', "Ketmonda quvurlardan o'ting", flappy, "Bosing yoki ekranga tegining", ['J'], 't1', 'Sakrash ▲'],
-  ['Poyga', '🏎️', '#34d399', "To'siqlardan qoching", race, "Chap va o'ng bosh barmoqlar bilan boshqaring", ['L', 'R'], 't2', 'Chap ◀ • O\'ng ▶']
+  ['Poyga', '🏎️', '#34d399', "To'siqlardan qoching", race, "Chap va o'ng bosh barmoqlar bilan boshqaring", ['L', 'R'], 't2', 'Chap ◀ • O\'ng ▶'],
+  ['Fizika', '⚛️', '#a78bfa', "Fizikadan qiyinroq test (4 variant)", quiz, "Variantga teging yoki ▲ ▼ bilan belgilang, ✓ — keyingisi", ['U', 'D', 'K'], 't3', '▲ ▼ ✓ • yoki ekranga teging']
 ];
 
-let best = [0, 0, 0, 0, 0, 0];
+let best = [0, 0, 0, 0, 0, 0, 0];
 try {
   const saved = JSON.parse(localStorage.getItem('arc'));
-  if (Array.isArray(saved) && saved.length === 6) best = saved;
+  if (Array.isArray(saved)) saved.slice(0, 7).forEach((v, k) => { best[k] = +v || 0; });
 } catch (e) {}
 
 const save = () => {
@@ -1253,13 +1422,13 @@ function start(i) {
   g = i;
   G = defs[i][4]();
   Lh = Rh = Ll = Rl = Dh = 0;
-  I.tap = I.dn = 0;
+  I.tap = I.dn = I.up = I.sd = I.ok = 0;
   $('menu').hidden = 1;
   $('game').hidden = 0;
   $('ov').hidden = 1;
 
   const ks = defs[i][6];
-  const groups = ks.length === 4 ? [['L', 'R'], ['D', 'T']] : ks.length === 1 ? [ks] : [[ks[0]], [ks[1]]];
+  const groups = ks.length === 4 ? [['L', 'R'], ['D', 'T']] : ks.length === 3 ? [[ks[0], ks[1]], [ks[2]]] : ks.length === 1 ? [ks] : [[ks[0]], [ks[1]]];
   mkPad(groups, 'pad ' + defs[i][7], defs[i][5]);
 
   fitCv();
@@ -1312,7 +1481,7 @@ setInterval(() => {
   pL = L;
   pR = R_;
   Ll = Rl = 0;
-  I.tap = I.dn = 0;
+  I.tap = I.dn = I.up = I.sd = I.ok = 0;
 }, 45);
 </script>
 </body>
